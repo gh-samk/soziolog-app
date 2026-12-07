@@ -1,0 +1,142 @@
+# Coolify-Compose einer SozioLog-Instanz, die SaaS-Instant (apps.green-horizons.eu)
+# anlegt und ueberwacht (Instanzvertrag: saas-instant docs/instance-contract.md).
+# Die alte Verwaltung nutzt weiter docker-compose.coolify.yml.
+#
+# SaaS-Instant setzt je Instanz in Coolify: APP_URL (https://<kunde>.soziolog.app),
+# POSTGRES_PASSWORD, JWT_SECRET, SESSION_SECRET, CONFIG_KEY, SETUP_TOKEN,
+# METRICS_TOKEN und, falls konfiguriert, SMTP_HOST/PORT/USER/PASS/FROM.
+# Die Domain haengt Coolify am Dienst "web" (Port 80) an.
+#
+# DEMO_MODE wird bewusst NICHT durchgereicht: DEMO_MODE=1 loescht bei jedem
+# Start alle Organisationen (docker-entrypoint.sh, prisma/seed.ts). Die Demo
+# laeuft nicht ueber diese Compose.
+#
+# Keine Pflichtform mit Fragezeichen (Meldung nach dem Doppelpunkt) in dieser Datei: Coolify legt die Variable an und
+# speichert die Meldung als WERT. Fehlende Pflichtwerte faengt die API selbst
+# beim Start ab (apps/api/src/common/geheimnisse-pruefen.ts), Postgres startet
+# ohne Passwort nicht.
+#
+# Coolify haengt alle Dienste in ein eigenes Netz mit UUID-Namen; die Dienste
+# finden sich ueber ihren Dienstnamen (db, api, web). Daher keine networks,
+# kein container_name, keine Host-Ports.
+#
+# FEEDBACK_EMPFAENGER / FEEDBACK_EMPFAENGER_NAME / FEEDBACK_SCHALTER_URL haben
+# hier Vorgaben (Team-Postfach, "das SozioLog-Team", Schalter der Verwaltung)
+# und muessen nicht gesetzt werden.
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: soziolog
+      POSTGRES_USER: soziolog
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U soziolog -d soziolog"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      # POSTGRES_PASSWORD steht unkodiert in der URL und muss URL-sicher sein;
+      # SaaS-Instant erzeugt es als Hex (randomBytes(24).toString('hex')).
+      DATABASE_URL: postgresql://soziolog:${POSTGRES_PASSWORD:-}@db:5432/soziolog?schema=public
+      NODE_ENV: production
+      PORT: "3000"
+      JWT_SECRET: ${JWT_SECRET:-}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      CONFIG_KEY: ${CONFIG_KEY:-}
+      # Prod läuft hinter TLS (Traefik) -> Secure-Cookies erzwingen.
+      COOKIE_SECURE: "1"
+      # Anzahl der Proxys vor der API (Traefik + nginx = 2). Ohne diesen Wert
+      # sieht die API fuer jeden Aufrufer dieselbe Container-Adresse und das
+      # Rate-Limit greift nicht pro Nutzer. Zu hoch gesetzt laesst er den
+      # Aufrufer seine Adresse frei waehlen — siehe apps/api/src/common/trust-proxy.ts.
+      TRUST_PROXY: ${TRUST_PROXY:-2}
+      APP_URL: ${APP_URL:-}
+      # Leer = Versand ueber den in der Einrichtung gespeicherten Postausgang.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-SozioLog <noreply@soziolog.app>}
+      # Ueber den Postausgang gehen die PASSWORT-RESET-LINKS hinaus, dazu die
+      # Anmeldecodes der Zwei-Faktor-Anmeldung. Nicht abschalten: die API
+      # startet bei NODE_ENV=production und SMTP_TLS_ERZWINGEN=0 gar nicht erst.
+      SMTP_TLS_ERZWINGEN: "1"
+      # SOURCE_COMMIT MUSS BEIM AUSROLLEN GESETZT WERDEN — Coolify tut das bei
+      # Compose-Deployments NICHT von allein. Es legt die Variable zwar an,
+      # weil sie hier erwaehnt wird, aber leer; /api/version zeigte deshalb
+      # dauerhaft "dev". Beim ANLEGEN einer Instanz setzt die Verwaltung sie
+      # selbst, auf den Commit des ersten Ausrollens (InstanzAufbauService,
+      # setzeQuellstand). Wer spaeter ausrollt, setzt sie auf den Commit, den
+      # er ausrollt. Ein Deploy aus der Coolify-Oberflaeche laesst den alten Wert
+      # stehen — im Zweifel ist `gebautAm` der verlaessliche Marker, den bringt
+      # das Image selbst mit (apps/api/Dockerfile schreibt BUILD_TIME).
+      APP_GIT_SHA: ${SOURCE_COMMIT:-}
+      APP_BUILD_TIME: ${APP_BUILD_TIME:-}
+      # Lesegeheimnis fuer GET /api/intern/kennzahlen, je Instanz von SaaS-Instant
+      # erzeugt (>= 32 Zeichen). Nur Zaehlwerte, keine Inhalte. Nicht gesetzt =
+      # der Endpunkt existiert nicht (404).
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      # Schuetzt das ERST-SETUP, bis es durchgefuehrt ist. JE INSTANZ EIGEN,
+      # mindestens 32 Zeichen. Ohne diese Variable ist `POST /api/setup` bis zum
+      # Abschluss der Einrichtung unauthentifiziert -- wer die frische Subdomain
+      # zuerst erreicht, wird Admin der Organisation. Die Instanz kuendigt ihre
+      # Erreichbarkeit dabei ueber das Certificate-Transparency-Log oeffentlich
+      # an, sobald ihr TLS-Zertifikat ausgestellt ist.
+      # Der Einladungslink traegt den Wert:
+      #   https://<kunde>.soziolog.app/api/setup/start?token=<SETUP_TOKEN>
+      # NICHT GESETZT = wie bisher (fuer selbst betriebene Instanzen, bei denen
+      # niemand ein Geheimnis vergeben kann). Vom CRM angelegte Instanzen
+      # bekommen die Variable immer.
+      SETUP_TOKEN: ${SETUP_TOKEN:-}
+      # FEEDBACK AUS DER APP (Punkt „Feedback geben" in der Seitenleiste).
+      # Die Mail geht an das Team-Postfach. Ob der Punkt erscheint, entscheidet
+      # der Schalter in der Verwaltung (Einstellungen -> Funktionen): Die
+      # Instanz FRAGT dort alle paar Minuten nach und schreibt nichts (R1).
+      # Bewusst mit Vorgabewert, nicht mit Pflichtform — sonst nimmt Coolify die
+      # Fehlermeldung als Wert. Vorgaben hier, damit jede Instanz sie beim
+      # naechsten Ausrollen bekommt, ohne dass in Coolify etwas zu setzen ist.
+      FEEDBACK_EMPFAENGER: ${FEEDBACK_EMPFAENGER:-hallo@soziolog.com}
+      # So nennt der Dialog den Empfänger: „Dein Feedback geht direkt an …".
+      FEEDBACK_EMPFAENGER_NAME: ${FEEDBACK_EMPFAENGER_NAME:-das SozioLog-Team}
+      FEEDBACK_SCHALTER_URL: ${FEEDBACK_SCHALTER_URL:-https://verwaltung.soziolog.com/api/schalter}
+    # Coolify haengt die Dienste in ein eigenes Netz mit UUID-Namen; dort ist
+    # host.docker.internal nur mit host-gateway aufloesbar. Zweck: Dienste auf dem
+    # Host (z. B. ein SMTP-Relay) erreichen. Achtung: SMTP_TLS_ERZWINGEN=1 verlangt
+    # STARTTLS mit gueltigem Zertifikat auf den Namen in SMTP_HOST.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # HOCHGELADENE DATEIEN ([A.15]). Avatare liegen im Dateisystem der API
+      # unter /app/apps/api/uploads. Ohne dieses Volume waren sie nach jedem
+      # Ausrollen weg — ein neues Image, ein leeres Verzeichnis.
+      - uploads-data:/app/apps/api/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    # nginx lauscht auf 80 (Dockerfile EXPOSE 80). Coolify hängt die gesetzte
+    # Domain via Traefik hier an — KEIN host-Port veröffentlichen.
+    expose:
+      - "80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  uploads-data:
+  db-data:

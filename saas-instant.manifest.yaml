@@ -1,0 +1,36 @@
+# Manifest für saas-instant (https://github.com/gh-samk/saas-instant, docs/manifest.md).
+# Ohne Geheimnisse; die liegen in der .env der Verwaltung.
+product:
+  name: SozioLog
+  slug: soziolog
+
+app:
+  demo:
+    enabled: true
+  metrics:
+    - key: circles
+      title: Kreise
+      type: count
+    - key: last_entry_at
+      title: Letzter Eintrag
+      type: date
+
+provisioning:
+  repository: https://github.com/gh-samk/soziolog-app.git
+  composePath: /docker-compose.saas-instant.yml
+  instanceDomainBase: soziolog.app
+  subdomainPattern: "{slug}.{base}"
+  instancePrefix: soziolog
+  healthPath: /api/health
+  setupPath: /api/setup/start
+  setupStatusPath: /api/setup/status
+  metricsPath: /api/intern/kennzahlen
+  updates:
+    tagPattern: '^v\d+\.\d+\.\d+$'
+  backup:
+    dbServiceName: db
+    dbName: soziolog
+    dbUser: soziolog
+    uploadsService: api
+    uploadsPath: /app/apps/api/uploads
+    composeProjectPattern: "{applicationId}"

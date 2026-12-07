@@ -119,6 +119,20 @@ const ERLAUBT: Record<string, { art: string; pruefe: (w: unknown) => boolean }> 
       art: 'Wahrheitswert oder null',
       pruefe: (w) => w === null || typeof w === 'boolean',
     },
+    /** Dieselben zwei Werte im Format des SaaS-Instant-Vertrags. */
+    werte: {
+      art: 'Objekt aus Zählwert und Tagesdatum (je oder null)',
+      pruefe: (w) => {
+        const o = w as { circles?: unknown; last_entry_at?: unknown } | null;
+        return (
+          typeof o === 'object' &&
+          o !== null &&
+          Object.keys(o).sort().join() === 'circles,last_entry_at' &&
+          ERLAUBT.kreise.pruefe(o.circles) &&
+          ERLAUBT.letzterEintragAm.pruefe(o.last_entry_at)
+        );
+      },
+    },
   };
 
 function verstoesse(antwort: Record<string, unknown>): string[] {
@@ -155,7 +169,10 @@ describe('Kennzahlen — Erlaubnisliste (keine Inhalte)', () => {
     const service = new KennzahlenService(prismaDoppel(VOLL) as never);
     const antwort = await service.erhebe();
 
-    for (const wert of Object.values(antwort)) {
+    // `werte` ist das einzige Objekt und wird oben feldweise geprüft.
+    const { werte, ...flach } = antwort;
+    expect(Object.values(werte).every((w) => typeof w !== 'object' || w === null)).toBe(true);
+    for (const wert of Object.values(flach)) {
       expect(Array.isArray(wert)).toBe(false);
       expect(typeof wert === 'object' && wert !== null).toBe(false);
     }
@@ -178,6 +195,13 @@ describe('Kennzahlen — Erlaubnisliste (keine Inhalte)', () => {
 });
 
 describe('Kennzahlen — Werte', () => {
+  it('liefert `werte` im Format des SaaS-Instant-Vertrags', async () => {
+    const service = new KennzahlenService(prismaDoppel(VOLL) as never);
+    const antwort = await service.erhebe();
+
+    expect(antwort.werte).toEqual({ circles: 6, last_entry_at: '2026-08-19' });
+  });
+
   it('nennt den jüngsten Tag über alle vier Eintragsarten', async () => {
     const service = new KennzahlenService(prismaDoppel(VOLL) as never);
     const antwort = await service.erhebe();
@@ -227,6 +251,7 @@ describe('Kennzahlen — Werte', () => {
     expect(antwort.datenbank).toBe('gestoert');
     expect(antwort.aktivePersonen).toBeNull();
     expect(antwort.kreise).toBeNull();
+    expect(antwort.werte).toEqual({ circles: null, last_entry_at: null });
     expect(verstoesse(antwort as unknown as Record<string, unknown>)).toEqual([]);
   });
 
@@ -265,6 +290,32 @@ describe('KennzahlenTokenGuard', () => {
     expect(() => guardMit({}).canActivate(anfrageMit(`Bearer ${TOKEN}`))).toThrow(
       NotFoundException,
     );
+  });
+
+  it('nimmt METRICS_TOKEN an', () => {
+    expect(
+      guardMit({ METRICS_TOKEN: TOKEN }).canActivate(anfrageMit(`Bearer ${TOKEN}`)),
+    ).toBe(true);
+  });
+
+  it('weist bei METRICS_TOKEN ein falsches Geheimnis ab (401)', () => {
+    expect(() =>
+      guardMit({ METRICS_TOKEN: TOKEN }).canActivate(anfrageMit(`Bearer ${'b'.repeat(48)}`)),
+    ).toThrow(UnauthorizedException);
+  });
+
+  it('fällt ohne METRICS_TOKEN auf KENNZAHLEN_TOKEN zurück', () => {
+    expect(
+      guardMit({ METRICS_TOKEN: '  ', KENNZAHLEN_TOKEN: TOKEN }).canActivate(
+        anfrageMit(`Bearer ${TOKEN}`),
+      ),
+    ).toBe(true);
+  });
+
+  it('behandelt ein zu kurzes METRICS_TOKEN wie ein fehlendes (404)', () => {
+    expect(() =>
+      guardMit({ METRICS_TOKEN: 'kurz' }).canActivate(anfrageMit('Bearer kurz')),
+    ).toThrow(NotFoundException);
   });
 
   it('behandelt ein zu kurzes Geheimnis wie ein fehlendes', () => {

@@ -49,4 +49,10 @@ export interface KennzahlenAntwort {
    * nein zurück. Über die Leitung geht in keiner Richtung ein Name.
    */
   organisationsnameStimmt: boolean | null;
+  /**
+   * Dieselben zwei Werte im Format des SaaS-Instant-Vertrags (Manifest
+   * `app.metrics`): `circles` = `kreise`, `last_entry_at` = `letzterEintragAm`.
+   * Beide `null` bei `datenbank === 'gestoert'`.
+   */
+  werte: { circles: number | null; last_entry_at: string | null };
 }

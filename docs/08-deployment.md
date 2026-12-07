@@ -126,6 +126,29 @@ Variable immer setzen und **keinen** Einladungslink ausgeben, wenn kein
 Geheimnis vorliegt — lieber kein Link als einer, der Schutz behauptet, den er
 nicht hat.
 
+## Betrieb über SaaS-Instant
+
+Instanzen unter `<kunde>.soziolog.app` legt SaaS-Instant über Coolify an
+(`saas-instant.manifest.yaml`, `docker-compose.saas-instant.yml`). Die alte
+Verwaltung nutzt weiter `docker-compose.coolify.yml`.
+
+| Variable | Gesetzt von | Zweck |
+|---|---|---|
+| `APP_URL` | SaaS-Instant | `https://<kunde>.soziolog.app`; in Produktion Pflicht, sonst startet die API nicht |
+| `POSTGRES_PASSWORD` | SaaS-Instant | Datenbank-Passwort (ohne startet Postgres nicht) |
+| `JWT_SECRET`, `SESSION_SECRET`, `CONFIG_KEY` | SaaS-Instant | Geheimnisse, >= 32 Zeichen (Prüfung beim Start) |
+| `SETUP_TOKEN` | SaaS-Instant | schützt das Erst-Setup (`/api/setup/start?token=…`) |
+| `METRICS_TOKEN` | SaaS-Instant | Bearer-Token für `/api/intern/kennzahlen`; Rückfall `KENNZAHLEN_TOKEN` |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | SaaS-Instant, optional | Postausgang, falls keiner in der Einrichtung gespeichert wird |
+
+`DEMO_MODE` wird bewusst nicht durchgereicht, weil `DEMO_MODE=1` bei jedem Start
+alle Organisationen löscht; die Demo läuft nicht über diese Compose.
+`POSTGRES_PASSWORD` muss URL-sicher sein (Hex), es steht unkodiert in `DATABASE_URL`.
+
+Endpunkte laut Instanzvertrag: `GET /api/health`, `GET /api/setup/status`,
+`GET /api/setup/start?token=`, `GET /api/intern/kennzahlen` (Felder `werte.circles`
+und `werte.last_entry_at` zusätzlich zu den bisherigen).
+
 ## 3. Start
 
 ```bash

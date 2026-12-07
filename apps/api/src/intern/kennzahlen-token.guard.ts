@@ -14,7 +14,8 @@ export const KENNZAHLEN_TOKEN_MINDESTLAENGE = 32;
 
 /**
  * Schutz des internen Kennzahlen-Endpunkts durch ein PRO INSTANZ erzeugtes
- * Geheimnis aus der Umgebung (`KENNZAHLEN_TOKEN`).
+ * Geheimnis aus der Umgebung: `METRICS_TOKEN` (SaaS-Instant), sonst
+ * `KENNZAHLEN_TOKEN` (alte Verwaltung).
  *
  * ZWEI EIGENSCHAFTEN, und beide sind Absicht:
  *
@@ -34,7 +35,9 @@ export class KennzahlenTokenGuard implements CanActivate {
   constructor(private readonly config: ConfigService) {}
 
   canActivate(context: ExecutionContext): boolean {
-    const erwartet = this.config.get<string>('KENNZAHLEN_TOKEN')?.trim();
+    const erwartet =
+      this.config.get<string>('METRICS_TOKEN')?.trim() ||
+      this.config.get<string>('KENNZAHLEN_TOKEN')?.trim();
     if (!erwartet || erwartet.length < KENNZAHLEN_TOKEN_MINDESTLAENGE) {
       throw new NotFoundException(
         'Kennzahlen sind auf dieser Instanz nicht aktiv.',

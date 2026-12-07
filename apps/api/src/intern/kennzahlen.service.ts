@@ -54,6 +54,7 @@ export class KennzahlenService {
         letzteAnmeldungAm,
         appVersion: APP_VERSION,
         organisationsnameStimmt,
+        werte: { circles: kreise, last_entry_at: letzterEintragAm },
       };
     } catch (ausnahme) {
       // NICHT als 500 durchreichen: „App antwortet, Datenbank nicht" ist eine
@@ -70,6 +71,7 @@ export class KennzahlenService {
         letzteAnmeldungAm: null,
         appVersion: APP_VERSION,
         organisationsnameStimmt: null,
+        werte: { circles: null, last_entry_at: null },
       };
     }
   }

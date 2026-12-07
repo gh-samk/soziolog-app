@@ -10,6 +10,7 @@ const produktiv = {
   JWT_SECRET: gut,
   SESSION_SECRET: gut,
   CONFIG_KEY: gut,
+  APP_URL: 'https://kunde.soziolog.app',
 };
 
 describe('pruefeGeheimnisse', () => {
@@ -89,5 +90,28 @@ describe('pruefeGeheimnisse', () => {
       pruefeGeheimnisse({ NODE_ENV: 'development', JWT_SECRET: 'change-me' }),
     ).not.toThrow();
     expect(() => pruefeGeheimnisse({ JWT_SECRET: 'change-me' })).not.toThrow();
+  });
+});
+
+describe('pruefeGeheimnisse: APP_URL', () => {
+  it.each([undefined, '', '   '])('lehnt in Produktion APP_URL=%j ab', (wert) => {
+    expect(() =>
+      pruefeGeheimnisse({ ...produktiv, APP_URL: wert }),
+    ).toThrow(/APP_URL fehlt/);
+  });
+
+  it.each(['kunde.soziolog.app', 'http://kunde.soziolog.app', 'https://'])(
+    'lehnt in Produktion APP_URL=%j ab (keine gueltige https-Adresse)',
+    (wert) => {
+      expect(() =>
+        pruefeGeheimnisse({ ...produktiv, APP_URL: wert }),
+      ).toThrow(/APP_URL .*keine https-Adresse/);
+    },
+  );
+
+  it('verlangt APP_URL ausserhalb von Produktion nicht', () => {
+    expect(() =>
+      pruefeGeheimnisse({ NODE_ENV: 'development' }),
+    ).not.toThrow();
   });
 });
