@@ -76,6 +76,19 @@ export function pruefeGeheimnisse(
     }
   }
 
+  // Ohne APP_URL stimmen die Links in Einladungs- und Reset-Mails nicht. Kein
+  // `${APP_URL:?}` in der SaaS-Instant-Compose (Coolify speichert die Meldung
+  // als Wert), deshalb prueft die Anwendung selbst.
+  const appUrl = String(umgebung['APP_URL'] ?? '').trim();
+  if (appUrl === '') {
+    maengel.push('APP_URL fehlt (https://<kunde>.soziolog.app).');
+  } else if (!istHttpsUrl(appUrl)) {
+    // Cookies, CORS und Mail-Links bauen auf APP_URL auf.
+    maengel.push(
+      `APP_URL "${appUrl}" ist keine https-Adresse (https://<kunde>.soziolog.app).`,
+    );
+  }
+
   if (maengel.length > 0) {
     throw new Error(
       'Die Instanz startet nicht, weil ihre Geheimnisse nicht taugen:\n' +
@@ -89,4 +102,12 @@ export function pruefeGeheimnisse(
     );
   }
   return umgebung;
+}
+
+function istHttpsUrl(wert: string): boolean {
+  try {
+    return new URL(wert).protocol === 'https:';
+  } catch {
+    return false;
+  }
 }
