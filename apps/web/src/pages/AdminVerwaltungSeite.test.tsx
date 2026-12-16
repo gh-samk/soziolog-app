@@ -29,6 +29,7 @@ describe('AdminVerwaltungSeite', () => {
     expect(screen.getByRole('tab', { name: 'Domänen' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Personen' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Korrekturanträge' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Organisation' })).toBeInTheDocument();
     // Erster Reiter ist aktiv -> "Neue Domäne" (aus DomaenenBereich) sichtbar.
     expect(await screen.findByText('Neue Domäne')).toBeInTheDocument();
   });

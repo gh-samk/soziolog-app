@@ -4,11 +4,13 @@ import { PersonenBereich } from './admin/PersonenBereich';
 import { DomaenenBereich } from './admin/DomaenenBereich';
 import { KorrekturenBereich } from './admin/KorrekturenBereich';
 import { ExportBereich } from './admin/ExportBereich';
+import { OrganisationBereich } from './admin/OrganisationBereich';
 
 const TABS = [
   { schluessel: 'domaenen', titel: 'Domänen' },
   { schluessel: 'personen', titel: 'Personen' },
   { schluessel: 'korrekturen', titel: 'Korrekturanträge' },
+  { schluessel: 'organisation', titel: 'Organisation' },
   { schluessel: 'export', titel: 'Export' },
 ] as const;
 
@@ -44,18 +46,20 @@ export function AdminVerwaltungSeite() {
       <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div className="min-w-0">
           <h1 className="font-serif text-3xl font-bold text-text">Verwaltung</h1>
-          <p className="mt-1 max-w-2xl text-sm text-leise">
-            Domänen und Personen verwalten sowie Korrekturanträge bestätigen.
-            Nichts wird gelöscht — Domänen werden archiviert, Personen deaktiviert.
-          </p>
+          {/* Der Text beschreibt Domänen, Personen und Korrekturen, nicht die Organisationsdaten */}
+          {TABS[aktiv].schluessel !== 'organisation' && (
+            <p className="mt-1 max-w-2xl text-sm text-leise">
+              Domänen und Personen verwalten sowie Korrekturanträge bestätigen.
+              Nichts wird gelöscht — Domänen werden archiviert, Personen deaktiviert.
+            </p>
+          )}
         </div>
         <div
           role="tablist"
           aria-label="Verwaltungsbereiche"
           onKeyDown={beiTaste}
-          // Auf schmalen Fenstern nie breiter als die Seite: lieber innerhalb
-          // der Leiste seitlich schieben als die ganze Seite verbreitern.
-          className="inline-flex max-w-full gap-1 self-start overflow-x-auto rounded-lg border border-rahmen bg-flaeche-3 p-1 md:shrink-0"
+          // Auf schmalen Fenstern umbrechen statt abschneiden: so sind alle Tabs sichtbar.
+          className="inline-flex max-w-full flex-wrap gap-1 self-start rounded-lg border border-rahmen bg-flaeche-3 p-1 md:shrink-0"
         >
           {TABS.map((t, i) => {
             const gewaehlt = i === aktiv;
@@ -71,7 +75,7 @@ export function AdminVerwaltungSeite() {
                 aria-controls={`${basisId}-panel-${i}`}
                 tabIndex={gewaehlt ? 0 : -1}
                 onClick={() => setAktiv(i)}
-                className={`shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-colors duration-150 ${
+                className={`min-h-11 whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-colors duration-150 ${
                   gewaehlt
                     ? 'bg-flaeche text-text shadow-karte'
                     : 'text-leise hover:text-text'
@@ -95,6 +99,7 @@ export function AdminVerwaltungSeite() {
         {TABS[aktiv].schluessel === 'domaenen' && <DomaenenBereich />}
         {TABS[aktiv].schluessel === 'personen' && <PersonenBereich />}
         {TABS[aktiv].schluessel === 'korrekturen' && <KorrekturenBereich />}
+        {TABS[aktiv].schluessel === 'organisation' && <OrganisationBereich />}
         {TABS[aktiv].schluessel === 'export' && <ExportBereich />}
       </div>
     </div>

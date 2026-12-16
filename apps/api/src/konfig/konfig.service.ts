@@ -96,8 +96,8 @@ export class KonfigService {
   }
 
   /** Liest und entschlüsselt einen Wert oder null. */
-  async hole(schluessel: string): Promise<string | null> {
-    const eintrag = await this.prisma.systemkonfiguration.findUnique({
+  async hole(schluessel: string, db: DbClient = this.prisma): Promise<string | null> {
+    const eintrag = await db.systemkonfiguration.findUnique({
       where: { schluessel },
     });
     if (!eintrag) return null;
@@ -109,6 +109,13 @@ export class KonfigService {
       );
       return null;
     }
+  }
+
+  /** Gibt es den Eintrag (auch wenn er sich nicht entschlüsseln lässt)? */
+  async vorhanden(schluessel: string, db: DbClient = this.prisma): Promise<boolean> {
+    return (
+      (await db.systemkonfiguration.findUnique({ where: { schluessel }, select: { id: true } })) !== null
+    );
   }
 
   /** Liest die gespeicherte SMTP-Konfiguration oder null, wenn nicht gesetzt. */

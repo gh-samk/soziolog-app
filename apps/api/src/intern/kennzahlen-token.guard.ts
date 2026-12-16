@@ -64,7 +64,7 @@ export class KennzahlenTokenGuard implements CanActivate {
  *
  * Das GEHEIMNIS selbst bleibt selbstverständlich buchstabengetreu.
  */
-function tokenAus(anfrage: Request): string | null {
+export function tokenAus(anfrage: Request): string | null {
   const kopf = anfrage.headers.authorization;
   if (typeof kopf !== 'string') return null;
   const treffer = /^bearer[ \t]+(.+)$/i.exec(kopf.trim());

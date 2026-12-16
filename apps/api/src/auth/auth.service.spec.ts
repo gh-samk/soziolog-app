@@ -567,3 +567,49 @@ describe('E-Mail ohne Rücksicht auf Groß- und Kleinschreibung', () => {
     });
   });
 });
+
+describe('AuthService.bestaetigePasswort', () => {
+  it('richtiges Passwort: kein Fehler, Fehlversuche werden zurückgesetzt', async () => {
+    const { service, prisma } = baueService();
+    prisma.person.findUnique.mockResolvedValue({ ...aktivePerson, fehlversuche: 3 });
+    argonVerify.mockResolvedValue(true);
+
+    await expect(service.bestaetigePasswort('p1', 'richtig')).resolves.toBeUndefined();
+    expect(prisma.person.updateMany).toHaveBeenCalledWith({
+      where: { id: 'p1' },
+      data: { fehlversuche: 0, gesperrtBis: null },
+    });
+  });
+
+  it('falsches Passwort: 401 und der Fehlversuch zählt (wie bei der Anmeldung)', async () => {
+    const { service, prisma } = baueService();
+    prisma.person.findUnique.mockResolvedValue(aktivePerson);
+    prisma.person.update.mockResolvedValue({ fehlversuche: 1 });
+    argonVerify.mockResolvedValue(false);
+
+    await expect(service.bestaetigePasswort('p1', 'falsch')).rejects.toThrow('Das Passwort stimmt nicht.');
+    expect(prisma.person.update).toHaveBeenCalledWith({
+      where: { id: 'p1' },
+      data: { fehlversuche: { increment: 1 } },
+      select: { fehlversuche: true },
+    });
+  });
+
+  it('gesperrtes Konto: dieselbe Meldung, das richtige Passwort hilft nicht', async () => {
+    const { service, prisma } = baueService();
+    prisma.person.findUnique.mockResolvedValue({ ...aktivePerson, gesperrtBis: new Date(Date.now() + 60_000) });
+    argonVerify.mockReset();
+    argonVerify.mockResolvedValue(true);
+
+    await expect(service.bestaetigePasswort('p1', 'richtig')).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(service.bestaetigePasswort('p1', 'richtig')).rejects.toThrow('Das Passwort stimmt nicht.');
+  });
+
+  it('unbekannte oder inaktive Person: 401', async () => {
+    const { service, prisma } = baueService();
+    prisma.person.findUnique.mockResolvedValue(null);
+    await expect(service.bestaetigePasswort('weg', 'x')).rejects.toBeInstanceOf(UnauthorizedException);
+    prisma.person.findUnique.mockResolvedValue({ ...aktivePerson, aktiv: false });
+    await expect(service.bestaetigePasswort('p1', 'x')).rejects.toBeInstanceOf(UnauthorizedException);
+  });
+});

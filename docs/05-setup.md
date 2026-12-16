@@ -15,6 +15,12 @@
 4. Nach Abschluss wird organisation.setupAbgeschlossen = true gesetzt; der
    Assistent ist gesperrt und nicht erneut aufrufbar (idempotent).
 
+## Mit SaaS-Instant
+Hat SaaS-Instant den Organisationsdatensatz schon geschickt (`docs/11-organisationsdaten.md`),
+entfällt der Schritt „Organisation": der Assistent fragt nur SMTP (falls nötig), die
+Hauptdomäne und die Startpersonen. Der Name kommt aus dem Datensatz, die Admin-Person
+wird die mit SaaS-Instant verknüpfte.
+
 ## Hinweise
 - Der Moderator ist eine soziokratische Funktionsrolle im Hauptkreis; der Admin
   ist die organisationsweite Berechtigung. Eine Person kann beides sein.

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { KonfigModule } from '../konfig/konfig.module';
 import { MailModule } from '../mail/mail.module';
+import { OrganisationModule } from '../organisation/organisation.module';
 import { SetupController } from './setup.controller';
 import { SetupService } from './setup.service';
 import { SetupGesperrtGuard } from './setup-gesperrt.guard';
@@ -11,7 +12,7 @@ import { PersonVerwaltungService } from '../verwaltung/person-verwaltung.service
 import { EinladungService } from '../verwaltung/einladung.service';
 
 @Module({
-  imports: [KonfigModule, MailModule],
+  imports: [KonfigModule, MailModule, OrganisationModule],
   controllers: [SetupController, EinladungController],
   providers: [
     SetupService,

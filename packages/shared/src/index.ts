@@ -13,3 +13,4 @@ export * from './labels';
 export * from './organisationsname';
 export * from './export';
 export * from './mail-rahmen';
+export * from './organisation';

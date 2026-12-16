@@ -17,3 +17,9 @@
 - Secrets nur in Umgebungsvariablen. Verschlüsselte Backups. Ruheverschlüsselung
   der DB/des Volumes.
 - 2-Faktor optional später vorbereitbar.
+- Organisationsdaten (Vertrag 2 mit SaaS-Instant, `docs/11-organisationsdaten.md`): eigenes
+  Token `ORGANISATION_TOKEN` (zeitkonstanter Vergleich, ohne Token 404), nie das lesende
+  `METRICS_TOKEN`. Die volle IBAN liegt verschlüsselt in der Systemkonfiguration, verlässt
+  den Server nur im `GET` für die Verwaltung und steht nie im Log. Die einzige Ausnahme von der
+  CSRF-Prüfung ist `PUT /api/organisation` (Bearer-Token, kein Browser, die Sitzung gilt dort nie).
+  Neue Kontaktadresse und neues SEPA-Mandat verlangen das Passwort erneut.

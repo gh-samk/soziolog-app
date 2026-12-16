@@ -1,10 +1,11 @@
-# Coolify-Compose einer SozioLog-Instanz, die SaaS-Instant (verwaltung.example.com)
+# Coolify-Compose einer SozioLog-Instanz, die SaaS-Instant
 # anlegt und ueberwacht (Instanzvertrag: saas-instant docs/instance-contract.md).
 # Die alte Verwaltung nutzt weiter docker-compose.coolify.yml.
 #
 # SaaS-Instant setzt je Instanz in Coolify: APP_URL (https://<kunde>.soziolog.app),
 # POSTGRES_PASSWORD, JWT_SECRET, SESSION_SECRET, CONFIG_KEY, SETUP_TOKEN,
-# METRICS_TOKEN und, falls konfiguriert, SMTP_HOST/PORT/USER/PASS/FROM.
+# METRICS_TOKEN, ORGANISATION_TOKEN/ORGANISATION_SIGNING_KEY/ORGANISATION_NOTIFY_URL
+# (Instanz-Vertrag 2, Organisationsdaten) und, falls konfiguriert, SMTP_HOST/PORT/USER/PASS/FROM.
 # Die Domain haengt Coolify am Dienst "web" (Port 80) an.
 #
 # DEMO_MODE wird bewusst NICHT durchgereicht: DEMO_MODE=1 loescht bei jedem
@@ -20,9 +21,9 @@
 # finden sich ueber ihren Dienstnamen (db, api, web). Daher keine networks,
 # kein container_name, keine Host-Ports.
 #
-# FEEDBACK_EMPFAENGER / FEEDBACK_EMPFAENGER_NAME / FEEDBACK_SCHALTER_URL haben
-# hier Vorgaben (Team-Postfach, "das SozioLog-Team", Schalter der Verwaltung)
-# und muessen nicht gesetzt werden.
+# FEEDBACK_EMPFAENGER / FEEDBACK_EMPFAENGER_NAME haben hier Vorgaben (Team-Postfach,
+# "das SozioLog-Team") und muessen nicht gesetzt werden. FEEDBACK_SCHALTER_URL ist
+# leer = kein Abruf, das Feedback ist an.
 
 services:
   db:
@@ -86,6 +87,14 @@ services:
       # erzeugt (>= 32 Zeichen). Nur Zaehlwerte, keine Inhalte. Nicht gesetzt =
       # der Endpunkt existiert nicht (404).
       METRICS_TOKEN: ${METRICS_TOKEN:-}
+      # Instanz-Vertrag 2: Austausch der Organisationsdaten mit SaaS-Instant. Alle drei
+      # oder keine; ohne sie laeuft die Instanz eigenstaendig (alles lokal, kein
+      # Zahlungsbereich). Das Token (>= 32 Zeichen) ist NICHT das lesende METRICS_TOKEN:
+      # es darf schreiben und die volle IBAN lesen. Der Schluessel signiert die
+      # Aenderungsmeldung an ORGANISATION_NOTIFY_URL.
+      ORGANISATION_TOKEN: ${ORGANISATION_TOKEN:-}
+      ORGANISATION_SIGNING_KEY: ${ORGANISATION_SIGNING_KEY:-}
+      ORGANISATION_NOTIFY_URL: ${ORGANISATION_NOTIFY_URL:-}
       # Schuetzt das ERST-SETUP, bis es durchgefuehrt ist. JE INSTANZ EIGEN,
       # mindestens 32 Zeichen. Ohne diese Variable ist `POST /api/setup` bis zum
       # Abschluss der Einrichtung unauthentifiziert -- wer die frische Subdomain
@@ -108,7 +117,7 @@ services:
       FEEDBACK_EMPFAENGER: ${FEEDBACK_EMPFAENGER:-hallo@soziolog.com}
       # So nennt der Dialog den Empfänger: „Dein Feedback geht direkt an …".
       FEEDBACK_EMPFAENGER_NAME: ${FEEDBACK_EMPFAENGER_NAME:-das SozioLog-Team}
-      FEEDBACK_SCHALTER_URL: ${FEEDBACK_SCHALTER_URL:-https://verwaltung.example.com/api/schalter}
+      FEEDBACK_SCHALTER_URL: ${FEEDBACK_SCHALTER_URL:-}
     # Coolify haengt die Dienste in ein eigenes Netz mit UUID-Namen; dort ist
     # host.docker.internal nur mit host-gateway aufloesbar. Zweck: Dienste auf dem
     # Host (z. B. ein SMTP-Relay) erreichen. Achtung: SMTP_TLS_ERZWINGEN=1 verlangt

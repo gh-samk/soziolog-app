@@ -15,6 +15,7 @@ import { MailService } from '../mail/mail.service';
 import { DomaeneService } from '../verwaltung/domaene.service';
 import { PersonVerwaltungService } from '../verwaltung/person-verwaltung.service';
 import { EinladungService } from '../verwaltung/einladung.service';
+import { OrganisationService } from '../organisation/organisation.service';
 import type { SetupDto, StartpersonDto } from './dto/setup.dto';
 
 @Injectable()
@@ -29,17 +30,22 @@ export class SetupService {
     private readonly personen: PersonVerwaltungService,
     private readonly einladung: EinladungService,
     private readonly config: ConfigService,
+    private readonly organisation: OrganisationService,
   ) {}
 
   /**
    * Setup nötig, wenn keine Organisation existiert oder Setup nicht abgeschlossen.
    * `smtpVorhanden` sagt dem Assistenten, ob bereits ein SMTP-Relay per Env
    * (SMTP_HOST) hinterlegt ist – dann überspringt er den SMTP-Schritt.
+   * `organisationVorhanden` sagt ihm, dass SaaS-Instant den Organisationsdatensatz schon
+   * geschickt hat – dann fragt er nur Persönliches und die Hauptdomäne ab. Bewusst nur
+   * ein Ja/Nein: dieser Aufruf ist offen, der Datensatz selbst nicht.
    */
   async status(): Promise<{
     benoetigtSetup: boolean;
     smtpVorhanden: boolean;
     demoModus: boolean;
+    organisationVorhanden: boolean;
   }> {
     const org = await this.prisma.organisation.findFirst({
       select: { setupAbgeschlossen: true },
@@ -50,6 +56,7 @@ export class SetupService {
       benoetigtSetup: !org || !org.setupAbgeschlossen,
       smtpVorhanden,
       demoModus,
+      organisationVorhanden: (await this.organisation.vorabName()) !== null,
     };
   }
 
@@ -108,6 +115,11 @@ export class SetupService {
       throw new GoneException('Der Setup ist bereits abgeschlossen.');
     }
     this.pruefeRollen(dto.startpersonen);
+    // Der Name kommt aus dem Wizard, sonst aus dem Datensatz von SaaS-Instant.
+    const organisationName = dto.organisationName ?? (await this.organisation.vorabName());
+    if (!organisationName) {
+      throw new UnprocessableEntityException('Der Organisationsname ist erforderlich.');
+    }
 
     const erstellt = await this.prisma.$transaction(
       async (tx) => {
@@ -133,7 +145,7 @@ export class SetupService {
         }
 
         const org = await tx.organisation.create({
-          data: { name: dto.organisationName, setupAbgeschlossen: false },
+          data: { name: organisationName, setupAbgeschlossen: false },
         });
 
         const vergeben = new Set<string>();
@@ -193,6 +205,14 @@ export class SetupService {
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
+
+    // Die Admin-Person der Einrichtung ist die mit SaaS-Instant verknüpfte. Scheitert das, bleibt die
+    // Einrichtung gültig: der Service findet die Person dann über die Kontaktadresse.
+    try {
+      await this.organisation.verknuepfe(erstellt.find((p) => p.rolle === 'admin')!.personId);
+    } catch (e) {
+      this.logger.error(`Verknüpfung mit SaaS-Instant fehlgeschlagen: ${(e as Error).message}`);
+    }
 
     // Entkoppelter Versand: Fehler auffangen, protokollieren (ohne Token), sammeln.
     const appUrl = this.config.get<string>('APP_URL', 'http://localhost:5173');

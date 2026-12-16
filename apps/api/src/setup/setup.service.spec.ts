@@ -1,4 +1,4 @@
-import { GoneException } from '@nestjs/common';
+import { GoneException, UnprocessableEntityException } from '@nestjs/common';
 import { SetupService } from './setup.service';
 import type { SetupDto } from './dto/setup.dto';
 
@@ -39,6 +39,11 @@ function baueService(env: Record<string, string> = {}) {
   };
   const einladung = { neuAusstellen: jest.fn() };
   const config = { get: (k: string, d?: string) => env[k] ?? d };
+  // Der Datensatz von SaaS-Instant: ohne ihn gibt es keinen Namen vorab.
+  const organisation = {
+    vorabName: jest.fn().mockResolvedValue(null),
+    verknuepfe: jest.fn().mockResolvedValue(undefined),
+  };
   const service = new SetupService(
     prisma as never,
     konfig as never,
@@ -47,8 +52,9 @@ function baueService(env: Record<string, string> = {}) {
     personen as never,
     einladung as never,
     config as never,
+    organisation as never,
   );
-  return { service, prisma, tx, konfig, mail, domaenen, personen };
+  return { service, prisma, tx, konfig, mail, domaenen, personen, organisation };
 }
 
 describe('SetupService.status', () => {
@@ -59,6 +65,7 @@ describe('SetupService.status', () => {
       benoetigtSetup: true,
       smtpVorhanden: false,
       demoModus: false,
+      organisationVorhanden: false,
     });
   });
 
@@ -71,12 +78,21 @@ describe('SetupService.status', () => {
       benoetigtSetup: false,
       smtpVorhanden: false,
       demoModus: false,
+      organisationVorhanden: false,
     });
   });
 
   it('smtpVorhanden=true, wenn SMTP_HOST per Env gesetzt ist', async () => {
     const { service } = baueService({ SMTP_HOST: 'server2.example' });
     expect((await service.status()).smtpVorhanden).toBe(true);
+  });
+
+  it('organisationVorhanden=true, wenn SaaS-Instant den Datensatz mit Namen schon geschickt hat (nur Ja/Nein, kein Inhalt)', async () => {
+    const { service, organisation } = baueService();
+    organisation.vorabName.mockResolvedValue('Verein Ostend e. V.');
+    const status = await service.status();
+    expect(status.organisationVorhanden).toBe(true);
+    expect(JSON.stringify(status)).not.toContain('Ostend');
   });
 
   it('demoModus=true, wenn DEMO_MODE=1 gesetzt ist', async () => {
@@ -131,5 +147,37 @@ describe('SetupService.durchfuehren', () => {
     expect(tx.organisation.update).toHaveBeenCalled();
     expect(ergebnis.erstellt).toBe(true);
     expect(ergebnis.versandFehler).toHaveLength(3);
+  });
+
+  it('Datensatz liegt vor: der Name kommt von dort, die Admin-Person wird mit SaaS-Instant verknüpft', async () => {
+    const { service, tx, organisation } = baueService();
+    organisation.vorabName.mockResolvedValue('Verein Ostend e. V.');
+    const ohneName = dto();
+    delete ohneName.organisationName;
+
+    await service.durchfuehren(ohneName);
+
+    expect(tx.organisation.create).toHaveBeenCalledWith({
+      data: { name: 'Verein Ostend e. V.', setupAbgeschlossen: false },
+    });
+    // p1 ist die erste angelegte Person und hat die Rolle admin
+    expect(organisation.verknuepfe).toHaveBeenCalledWith('p1');
+  });
+
+  it('weder Name im Wizard noch im Datensatz: 422, nichts wird angelegt', async () => {
+    const { service, tx } = baueService();
+    const ohneName = dto();
+    delete ohneName.organisationName;
+    await expect(service.durchfuehren(ohneName)).rejects.toBeInstanceOf(
+      UnprocessableEntityException,
+    );
+    expect(tx.organisation.create).not.toHaveBeenCalled();
+  });
+
+  it('eine gescheiterte Verknüpfung bricht die Einrichtung nicht ab', async () => {
+    const { service, organisation } = baueService();
+    organisation.verknuepfe.mockRejectedValue(new Error('db weg'));
+    const ergebnis = await service.durchfuehren(dto());
+    expect(ergebnis.erstellt).toBe(true);
   });
 });

@@ -170,6 +170,26 @@ export class AuthService {
   }
 
   /**
+   * Bestätigt eine heikle Änderung mit dem Passwort der angemeldeten Person (neue Kontaktadresse,
+   * neues SEPA-Mandat). Zählt Fehlversuche und sperrt wie die Anmeldung: Wer eine fremde Sitzung
+   * in der Hand hat, soll das Passwort nicht ungebremst erraten können. Gesperrt oder falsch:
+   * dieselbe Meldung mit derselben Dauer.
+   */
+  async bestaetigePasswort(personId: string, passwort: string): Promise<void> {
+    const fehler = new UnauthorizedException('Das Passwort stimmt nicht.');
+    const person = await this.prisma.person.findUnique({ where: { id: personId } });
+    if (!person || !person.aktiv || !person.passwortHash || istGesperrt(person.gesperrtBis)) {
+      await this.gleichlangeAntwort(passwort);
+      throw fehler;
+    }
+    if (!(await argon2.verify(person.passwortHash, passwort))) {
+      await this.merkeFehlversuch(person.id);
+      throw fehler;
+    }
+    await this.setzeFehlversucheZurueck(person);
+  }
+
+  /**
    * Zählt einen Fehlversuch und sperrt bei Erreichen der Schwelle.
    *
    * Scheitert der Schreibvorgang, wird das protokolliert, aber die Anmeldung

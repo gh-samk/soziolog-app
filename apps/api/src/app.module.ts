@@ -31,6 +31,7 @@ import { AnfrageModule } from './anfrage/anfrage.module';
 import { ExportModule } from './export/export.module';
 import { InternModule } from './intern/intern.module';
 import { FeedbackModule } from './feedback/feedback.module';
+import { OrganisationModule } from './organisation/organisation.module';
 
 @Module({
   imports: [
@@ -122,6 +123,7 @@ import { FeedbackModule } from './feedback/feedback.module';
     ExportModule,
     InternModule,
     FeedbackModule,
+    OrganisationModule,
   ],
   controllers: [AppController],
   providers: [

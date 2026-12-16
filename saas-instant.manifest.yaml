@@ -25,6 +25,11 @@ provisioning:
   setupPath: /api/setup/start
   setupStatusPath: /api/setup/status
   metricsPath: /api/intern/kennzahlen
+  # Instanz-Vertrag 2 (docs/eigene-app-anbinden.md in saas-instant): GET/PUT auf organisationPath mit
+  # ORGANISATION_TOKEN, Änderungsmeldung an ORGANISATION_NOTIFY_URL. Abgeglichen wird erst nach bestandener
+  # „Vertrag prüfen"-Probe.
+  contract: 2
+  organisationPath: /api/organisation
   updates:
     tagPattern: '^v\d+\.\d+\.\d+$'
   backup:

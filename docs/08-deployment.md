@@ -139,6 +139,7 @@ Verwaltung nutzt weiter `docker-compose.coolify.yml`.
 | `JWT_SECRET`, `SESSION_SECRET`, `CONFIG_KEY` | SaaS-Instant | Geheimnisse, >= 32 Zeichen (Prüfung beim Start) |
 | `SETUP_TOKEN` | SaaS-Instant | schützt das Erst-Setup (`/api/setup/start?token=…`) |
 | `METRICS_TOKEN` | SaaS-Instant | Bearer-Token für `/api/intern/kennzahlen`; Rückfall `KENNZAHLEN_TOKEN` |
+| `ORGANISATION_TOKEN`, `ORGANISATION_SIGNING_KEY`, `ORGANISATION_NOTIFY_URL` | SaaS-Instant (Vertrag 2) | Organisationsdaten: Bearer-Token der Verwaltung für `GET`/`PUT /api/organisation`, Schlüssel der Änderungsmeldung (je >= 32 Zeichen) und deren Adresse. Alle drei oder keine, siehe `docs/11-organisationsdaten.md` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | SaaS-Instant, optional | Postausgang, falls keiner in der Einrichtung gespeichert wird |
 
 `DEMO_MODE` wird bewusst nicht durchgereicht, weil `DEMO_MODE=1` bei jedem Start
@@ -147,7 +148,8 @@ alle Organisationen löscht; die Demo läuft nicht über diese Compose.
 
 Endpunkte laut Instanzvertrag: `GET /api/health`, `GET /api/setup/status`,
 `GET /api/setup/start?token=`, `GET /api/intern/kennzahlen` (Felder `werte.circles`
-und `werte.last_entry_at` zusätzlich zu den bisherigen).
+und `werte.last_entry_at` zusätzlich zu den bisherigen), `GET`/`PUT /api/organisation`
+(Vertrag 2, `contract: 2` im Manifest).
 
 ## 3. Start
 

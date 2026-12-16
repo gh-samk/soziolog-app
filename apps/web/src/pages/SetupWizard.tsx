@@ -28,6 +28,7 @@ const schema = z.object({
     passwort: z.string().optional(),
     absender: z.string().min(1, 'Absender erforderlich.'),
   }),
+  // Entfällt, wenn SaaS-Instant den Datensatz der Organisation schon geschickt hat (organisationVorhanden).
   organisationName: z.string().min(1, 'Organisationsname erforderlich.'),
   hauptdomaene: z.object({
     name: z.string().min(1, 'Name erforderlich.'),
@@ -71,24 +72,24 @@ const FELDER: Record<string, Path<Formular>[]> = {
  * die Instanz verschickt dann über dieses vom Betrieb vorgegebene Relay.
  */
 export function SetupWizard() {
-  const [smtpVorhanden, setSmtpVorhanden] = useState<boolean | null>(null);
+  const [status, setStatus] = useState<{ smtpVorhanden: boolean; organisationVorhanden: boolean } | null>(null);
 
   useEffect(() => {
     let aktiv = true;
-    apiFetch<{ benoetigtSetup: boolean; smtpVorhanden: boolean }>('/api/setup/status')
+    apiFetch<{ benoetigtSetup: boolean; smtpVorhanden: boolean; organisationVorhanden?: boolean }>('/api/setup/status')
       .then((s) => {
-        if (aktiv) setSmtpVorhanden(Boolean(s?.smtpVorhanden));
+        if (aktiv) setStatus({ smtpVorhanden: Boolean(s?.smtpVorhanden), organisationVorhanden: Boolean(s?.organisationVorhanden) });
       })
       .catch(() => {
-        // Im Zweifel (Status nicht ladbar) den SMTP-Schritt anzeigen.
-        if (aktiv) setSmtpVorhanden(false);
+        // Im Zweifel (Status nicht ladbar) alle Schritte anzeigen.
+        if (aktiv) setStatus({ smtpVorhanden: false, organisationVorhanden: false });
       });
     return () => {
       aktiv = false;
     };
   }, []);
 
-  if (smtpVorhanden === null) {
+  if (status === null) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
         <p className="text-gray-500">Wird geladen …</p>
@@ -96,15 +97,27 @@ export function SetupWizard() {
     );
   }
 
-  return <SetupWizardInner smtpVorhanden={smtpVorhanden} />;
+  return <SetupWizardInner smtpVorhanden={status.smtpVorhanden} organisationVorhanden={status.organisationVorhanden} />;
 }
 
-function SetupWizardInner({ smtpVorhanden }: { smtpVorhanden: boolean }) {
+function SetupWizardInner({
+  smtpVorhanden,
+  organisationVorhanden,
+}: {
+  smtpVorhanden: boolean;
+  organisationVorhanden: boolean;
+}) {
   const { setupErledigt } = useAuth();
   const smtpAktiv = !smtpVorhanden;
-  const SCHRITTE = smtpAktiv
-    ? ['SMTP', 'Organisation', 'Hauptdomäne', 'Startpersonen', 'Zusammenfassung']
-    : ['Organisation', 'Hauptdomäne', 'Startpersonen', 'Zusammenfassung'];
+  // Liegt der Organisationsdatensatz von SaaS-Instant schon vor, fragt der Assistent nur noch
+  // Persönliches (Startpersonen) und Eigenes der App (Hauptdomäne) ab.
+  const SCHRITTE = [
+    ...(smtpAktiv ? ['SMTP'] : []),
+    ...(organisationVorhanden ? [] : ['Organisation']),
+    'Hauptdomäne',
+    'Startpersonen',
+    'Zusammenfassung',
+  ];
 
   const [schritt, setSchritt] = useState(0);
   const [fehler, setFehler] = useState<string | null>(null);
@@ -116,10 +129,10 @@ function SetupWizardInner({ smtpVorhanden }: { smtpVorhanden: boolean }) {
     getValues,
     formState: { errors, isSubmitting },
   } = useForm<Formular>({
-    // Ohne SMTP-Schritt wird das smtp-Feld aus der Validierung ausgenommen.
-    resolver: (smtpAktiv
-      ? zodResolver(schema)
-      : zodResolver(schema.omit({ smtp: true }))) as Resolver<Formular>,
+    // Ohne SMTP- bzw. Organisationsschritt werden die Felder aus der Validierung ausgenommen.
+    resolver: zodResolver(
+      schema.omit({ ...(smtpAktiv ? {} : { smtp: true }), ...(organisationVorhanden ? { organisationName: true } : {}) }),
+    ) as unknown as Resolver<Formular>,
     defaultValues: { smtp: { port: 587 } } as Partial<Formular>,
   });
 
@@ -135,7 +148,7 @@ function SetupWizardInner({ smtpVorhanden }: { smtpVorhanden: boolean }) {
         method: 'POST',
         body: JSON.stringify({
           ...(smtpAktiv ? { smtp: daten.smtp } : {}),
-          organisationName: daten.organisationName,
+          ...(organisationVorhanden ? {} : { organisationName: daten.organisationName }),
           hauptdomaene: {
             name: daten.hauptdomaene.name,
             ziel: daten.hauptdomaene.ziel,
@@ -262,7 +275,10 @@ function SetupWizardInner({ smtpVorhanden }: { smtpVorhanden: boolean }) {
 
           {aktuell === 'Zusammenfassung' && (
             <div className="text-sm text-gray-700 space-y-2">
-              <p><span className="font-medium">Organisation:</span> {werte.organisationName}</p>
+              <p>
+                <span className="font-medium">Organisation:</span>{' '}
+                {organisationVorhanden ? 'Angaben von SaaS-Instant übernommen' : werte.organisationName}
+              </p>
               <p><span className="font-medium">Hauptdomäne:</span> {werte.hauptdomaene?.name} — {zeilenZuAufgaben(werte.hauptdomaene?.tasksText ?? '').join(', ')}</p>
               <p>
                 <span className="font-medium">SMTP:</span>{' '}

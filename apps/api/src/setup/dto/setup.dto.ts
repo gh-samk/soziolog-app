@@ -79,9 +79,12 @@ export class SetupDto {
   @Type(() => SmtpDto)
   smtp?: SmtpDto;
 
+  // Entfällt, wenn SaaS-Instant den Organisationsdatensatz schon geschickt hat
+  // (dann nimmt der Setup den Namen von dort).
+  @IsOptional()
   @IsString()
   @IsNotEmpty({ message: 'Der Organisationsname ist erforderlich.' })
-  organisationName!: string;
+  organisationName?: string;
 
   @ValidateNested()
   @Type(() => HauptdomaeneDto)
